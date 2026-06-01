@@ -11,26 +11,33 @@ function GoodReserveWidgetInner({
   mockState,
 }: Pick<ReserveSwapWidgetProps, 'onSwapSuccess' | 'onSwapError' | 'mockState'>) {
   const adapter = useGoodReserveAdapter(mockState)
+  const {
+    status,
+    txHash,
+    address,
+    chainId,
+    error,
+  } = adapter.state
 
   // Emits swap lifecycle callbacks for host integrations.
   useEffect(() => {
-    if (adapter.state.status === 'swap_success' && adapter.state.txHash) {
+    if (status === 'swap_success' && txHash) {
       onSwapSuccess?.({
-        address: adapter.state.address,
-        chainId: adapter.state.chainId,
-        transactionHash: adapter.state.txHash,
+        address,
+        chainId,
+        transactionHash: txHash,
       })
       return
     }
 
-    if (adapter.state.status === 'swap_error' && adapter.state.error) {
+    if (status === 'swap_error' && error) {
       onSwapError?.({
-        address: adapter.state.address,
-        chainId: adapter.state.chainId,
-        message: adapter.state.error,
+        address,
+        chainId,
+        message: error,
       })
     }
-  }, [adapter.state, onSwapError, onSwapSuccess])
+  }, [address, chainId, error, onSwapError, onSwapSuccess, status, txHash])
 
   return <ReserveSwapView adapter={adapter} />
 }

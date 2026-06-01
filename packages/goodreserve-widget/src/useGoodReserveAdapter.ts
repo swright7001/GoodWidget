@@ -53,6 +53,11 @@ type Erc20ReadClient = {
   }) => Promise<bigint>
 }
 
+type ReserveTokenBalances = {
+  stable: string
+  gd: string
+}
+
 const erc20BalanceOfAbi = [
   {
     type: 'function',
@@ -102,6 +107,21 @@ function getStableSymbol(chainId: number | null): string {
   return chainId === XDC_CHAIN_ID ? 'USDC' : 'USDm'
 }
 
+function getTokenSymbols(direction: ReserveSwapDirection, chainId: number | null) {
+  const stableSymbol = getStableSymbol(chainId)
+  return {
+    tokenInSymbol: direction === 'buy' ? stableSymbol : 'G$',
+    tokenOutSymbol: direction === 'buy' ? 'G$' : stableSymbol,
+  }
+}
+
+function getDisplayBalances(direction: ReserveSwapDirection, balances: ReserveTokenBalances) {
+  return {
+    tokenInBalance: direction === 'buy' ? balances.stable : balances.gd,
+    tokenOutBalance: direction === 'buy' ? balances.gd : balances.stable,
+  }
+}
+
 export function useGoodReserveAdapter(
   mockState?: Partial<ReserveSwapWidgetAdapterState>,
 ): ReserveSwapWidgetAdapterResult {
@@ -115,6 +135,8 @@ export function useGoodReserveAdapter(
   const sdkRef = useRef<GoodReserveSDKLike | null>(null)
   const readClientRef = useRef<Erc20ReadClient | null>(null)
   const decimalsRef = useRef({ stable: DEFAULT_STABLE_DECIMALS, gd: DEFAULT_GD_DECIMALS })
+  const directionRef = useRef<ReserveSwapDirection>(initialState.direction)
+  const balancesRef = useRef<ReserveTokenBalances>({ stable: '0.00', gd: '0.00' })
   const mountedRef = useRef(true)
 
   useEffect(() => {
@@ -133,7 +155,7 @@ export function useGoodReserveAdapter(
 
   const reserveEnvironment = chainId === XDC_CHAIN_ID ? 'development' : 'production'
 
-  const refreshBalances = useCallback(async () => {
+  const refreshBalances = useCallback(async (displayDirection = directionRef.current) => {
     if (!address || !sdkRef.current || !readClientRef.current) return
 
     const stableToken = sdkRef.current.getStableTokenAddress()
@@ -153,10 +175,13 @@ export function useGoodReserveAdapter(
       }),
     ])
 
-    applyStatePatch({
-      tokenInBalance: formatUnits(stable, decimalsRef.current.stable),
-      tokenOutBalance: formatUnits(gd, decimalsRef.current.gd),
-    })
+    const balances = {
+      stable: formatUnits(stable, decimalsRef.current.stable),
+      gd: formatUnits(gd, decimalsRef.current.gd),
+    }
+    balancesRef.current = balances
+
+    applyStatePatch(getDisplayBalances(displayDirection, balances))
   }, [address, applyStatePatch])
 
   const bootstrapSdk = useCallback(async () => {
@@ -192,11 +217,11 @@ export function useGoodReserveAdapter(
         gd: stats.goodDollarDecimals ?? DEFAULT_GD_DECIMALS,
       }
 
-      await refreshBalances()
+      directionRef.current = 'buy'
+      await refreshBalances('buy')
       applyStatePatch({
         status: 'idle_buy',
-        tokenInSymbol: getStableSymbol(chainId),
-        tokenOutSymbol: 'G$',
+        ...getTokenSymbols('buy', chainId),
         warning: null,
         error: null,
       })
@@ -214,6 +239,8 @@ export function useGoodReserveAdapter(
     if (!provider || !isConnected || !address) {
       sdkRef.current = null
       readClientRef.current = null
+      directionRef.current = initialState.direction
+      balancesRef.current = { stable: '0.00', gd: '0.00' }
       applyStatePatch({
         ...initialState,
         status: 'no_provider',
@@ -313,11 +340,11 @@ export function useGoodReserveAdapter(
         })
       },
       setDirection: (direction: ReserveSwapDirection) => {
-        const stableSymbol = getStableSymbol(chainId)
+        directionRef.current = direction
         applyStatePatch({
           direction,
-          tokenInSymbol: direction === 'buy' ? stableSymbol : 'G$',
-          tokenOutSymbol: direction === 'buy' ? 'G$' : stableSymbol,
+          ...getTokenSymbols(direction, chainId),
+          ...getDisplayBalances(direction, balancesRef.current),
           inputAmount: '',
           quote: null,
           status: direction === 'buy' ? 'idle_buy' : 'amount_editing',
@@ -367,7 +394,7 @@ export function useGoodReserveAdapter(
               ? await sdkRef.current.buy(stableToken, amountIn, minReturn)
               : await sdkRef.current.sell(stableToken, amountIn, minReturn)
 
-          await refreshBalances()
+          await refreshBalances(state.direction)
           applyStatePatch({
             status: 'swap_success',
             txHash: result.receipt.transactionHash,

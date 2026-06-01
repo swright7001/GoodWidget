@@ -11,7 +11,7 @@ import {
   createComponent,
 } from '@goodwidget/ui'
 import type { ReserveSwapWidgetAdapterResult } from './widgetRuntimeContract'
-import { CELO_CHAIN_ID } from './constants'
+import { CELO_CHAIN_ID, XDC_CHAIN_ID } from './constants'
 
 const SwapShell = createComponent(Card, {
   name: 'ReserveSwapShell',
@@ -33,9 +33,16 @@ interface ReserveSwapViewProps {
   adapter: ReserveSwapWidgetAdapterResult
 }
 
+function getNetworkLabel(chainId: number | null) {
+  if (chainId === CELO_CHAIN_ID) return 'CELO'
+  if (chainId === XDC_CHAIN_ID) return 'XDC'
+  return 'Unsupported network'
+}
+
 // Renders the reserve swap states with GoodWalletV2-like structure for amount cards and CTA.
 export function ReserveSwapView({ adapter }: ReserveSwapViewProps) {
   const { state, actions } = adapter
+  const networkLabel = getNetworkLabel(state.chainId)
 
   const ctaDisabled =
     state.status === 'quote_loading' ||
@@ -59,9 +66,9 @@ export function ReserveSwapView({ adapter }: ReserveSwapViewProps) {
         <YStack alignItems="center" gap="$2">
           <Text variant="label">GoodReserve</Text>
           <Text variant="caption" secondary>
-            Swap on {state.chainId === CELO_CHAIN_ID ? 'CELO' : 'XDC'}
+            Swap on {networkLabel}
           </Text>
-          <Heading level={3}>Swap on CELO</Heading>
+          <Heading level={3}>Swap on {networkLabel}</Heading>
           <Text center secondary>
             Buy or sell GoodDollars using the reserve. Review quote, slippage, and liquidity before
             confirming.
